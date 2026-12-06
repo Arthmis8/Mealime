@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mealime Clone</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;margin:0;padding:16px;background:#f7f7f7}
+header{position:sticky;top:0;background:#fff;padding:12px;border-radius:12px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+input,button{font-size:16px;padding:10px;border-radius:10px;border:1px solid #ddd}
+button{background:#0a84ff;color:#fff;border:none;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.card{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.card h3{margin:0 0 4px;font-size:16px}
+.meta{color:#666;font-size:13px;margin-bottom:6px}
+ul{padding-left:18px;font-size:13px;line-height:1.4}
+#shopping{background:#fff;border-radius:12px;padding:12px;margin-top:16px}
+#shopping h3{margin-top:0}
+</style>
+</head>
+<body>
+<header>
+<h2 style="margin:0 0 8px">Mealime Clone</h2>
+<label>Meals: <input id="count" type="number" value="7" style="width:60px"></label>
+<label style="margin-left:12px">Keyword: <input id="kw" placeholder="chicken, italian..."></label>
+<button id="go">Plan Week</button>
+<button id="save" style="background:#34c759;margin-left:8px">Save to Notes</button>
+</header>
+
+<div id="plan" class="grid"></div>
+<div id="shopping"></div>
+
+<script>
+const BASE='https://www.themealdb.com/api/json/v1/1';
+async function fetchJSON(path){const r=await fetch(BASE+path);return r.json();}
+async function getMeals(n,kw){
+  const seen=new Set(),out=[];
+  while(out.length<n){
+    const data=kw?await fetchJSON(`/search.php?s=${encodeURIComponent(kw)}`):await fetchJSON(`/random.php`);
+    const meals=kw? data.meals||[] : [data.meals?.[0]];
+    if(!meals.length) break;
+    const m=meals[Math.floor(Math.random()*meals.length)];
+    if(!m||seen.has(m.idMeal)) continue;
+    seen.add(m.idMeal);out.push(m);
+  }
+  return out;
+}
+function ingredientsList(meal){
+  const list=[];
+  for(let i=1;i<=20;i++){
+    const ing=meal[`strIngredient${i}`]?.trim();
+    const meas=meal[`strMeasure${i}`]?.trim();
+    if(ing) list.push(meas?`${meas} ${ing}`:`${ing}`);
+  }
+  return list;
+}
+function aggregate(meals){
+  const map=new Map();
+  meals.forEach(m=>{
+    for(let i=1;i<=20;i++){
+      const ing=m[`strIngredient${i}`]?.trim().toLowerCase();
+      const meas=m[`strMeasure${i}`]?.trim();
+      if(!ing) continue;
+      if(!map.has(ing)) map.set(ing,{name:m[`strIngredient${i}`],meas});
+    }
+  });
+  return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name));
+}
+
+let lastPlan=[];
+async function build(){
+  const n=parseInt(document.getElementById('count').value)||7;
+  const kw=document.getElementById('kw').value.trim();
+  const meals=await getMeals(n,kw);
+  lastPlan=meals;
+  const plan=document.getElementById('plan');
+  plan.innerHTML='';
+  meals.forEach((m,i)=>{
+    const card=document.createElement('div');
+    card.className='card';
+    card.innerHTML=`<h3>${i+1}. ${m.strMeal}</h3>
+    <div class="meta">${m.strArea} • ${m.strCategory}</div>
+    <ul>${ingredientsList(m).map(x=>`<li>${x}</li>`).join('')}</ul>
+    ${m.strYoutube?`<a href="${m.strYoutube}" target="_blank">Video</a>`:''}`;
+    plan.appendChild(card);
+  });
+  const shop=aggregate(meals);
+  const listText=shop.map(i=>`${i.meas?i.meas+' ':''}${i.name}`).join('\n');
+  document.getElementById('shopping').innerHTML=`<h3>Shopping List</h3><ul>${
+    shop.map(i=>`<li>${i.meas?i.meas+' ':''}${i.name}</li>`).join('')
+  }</ul><button onclick="navigator.clipboard.writeText(listText)">Copy List</button>`;
+}
+document.getElementById('go').onclick=build;
+document.getElementById('save').onclick=async()=>{
+  if(!lastPlan.length) return alert('Plan first');
+  const planTxt=lastPlan.map((m,i)=>`${i+1}. ${m.strMeal}`).join('\n');
+  const shop=aggregate(lastPlan).map(i=>`${i.meas?i.meas+' ':''}${i.name}`).join('\n');
+  const full=`Weekly Plan\n${planTxt}\n\nShopping List\n${shop}`;
+  await navigator.clipboard.writeText(full);
+  alert('Copied to clipboard. Paste into Notes.');
+};
+build();
+</script>
+</body>
+</html>
